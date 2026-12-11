@@ -10,6 +10,7 @@
 
 #include <catch2/catch_all.hpp>
 
+#include "musym/SymEnv.hpp"
 #include "musym/SymPredicate.hpp"
 
 #include "Inputs.hpp"
@@ -102,6 +103,20 @@ TEST_CASE("rangeOf gives both bounds of a range in one query", "[musym][range]")
     CHECK(Range == Interval { .Lower = -7, .Upper = 14 });
 
     CHECK(rangeOf(SymInt { 5 }, noFacts()) == Interval { .Lower = 5, .Upper = 5 });
+}
+
+TEST_CASE("rangeOf under a scope sees the facts of the scope and its ancestors", "[musym][range]")
+{
+    auto const X = SymInt::symbol("x");
+    SymEnv     Env;
+    Env.addPredicate(X >= -3);
+    auto const Scope = Env.createScope(Env.rootScope());
+    Env.addPredicate(Scope, X <= 4);
+
+    CHECK(rangeOf(3 * X + 2, Scope) == Interval { .Lower = -7, .Upper = 14 });
+    CHECK(rangeOf(3 * X + 2, Scope) == rangeOf(3 * X + 2, Env.snapshot(Scope)));
+    CHECK(rangeOf(3 * X + 2, Env.rootScope()) == Interval { .Lower = -7, .Upper = std::nullopt });
+    CHECK(rangeOf(SymInt { 5 }, Scope) == Interval { .Lower = 5, .Upper = 5 });
 }
 
 TEST_CASE("rangeOf leaves out a bound that is not finite", "[musym][range]")
