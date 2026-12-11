@@ -1,0 +1,10 @@
+# CMake build directories and local configuration.
+/build*/
+CMakeUserPresets.json
+compile_commands.json
+
+# Editor and OS files.
+.cache/
+.idea/
+.vscode/
+.DS_Store
