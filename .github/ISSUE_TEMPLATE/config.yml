@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (c) 2026 Tensordyne, Inc.
+
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/tensordyne-ai/musym/security/policy
+    about: Follow the security policy to report vulnerabilities privately.
