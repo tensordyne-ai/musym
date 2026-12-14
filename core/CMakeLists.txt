@@ -5,6 +5,7 @@
 # Integer expressions normalized and interned during construction, with reasoning under explicit facts. musym embeds the
 # whole archive and re-exports it; code outside musym links musym, not this target.
 add_library(musym_core STATIC)
+# include/musym/core/CheckedInt.hpp is library-internal, so it stays out of the header set that the package installs.
 target_sources(
     musym_core
     PRIVATE Expr.cpp Parse.cpp Print.cpp Reasoner.cpp Relation.cpp Tribool.cpp
@@ -13,7 +14,6 @@ target_sources(
            BASE_DIRS
            include
            FILES
-           include/musym/core/CheckedInt.hpp
            include/musym/core/Errors.hpp
            include/musym/core/Expr.hpp
            include/musym/core/Fold.hpp

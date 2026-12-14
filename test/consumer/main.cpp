@@ -17,7 +17,6 @@
 #include <musym/SymIntNode.hpp>
 #include <musym/SymPredicate.hpp>
 #include <musym/Tribool.hpp>
-#include <musym/core/CheckedInt.hpp>
 #include <musym/core/Errors.hpp>
 #include <musym/core/Expr.hpp>
 #include <musym/core/Fold.hpp>
