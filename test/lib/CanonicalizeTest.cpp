@@ -676,7 +676,7 @@ TEST_CASE("Canonicalization leaves an expression the bounds make undefined as wr
     }
 }
 
-TEST_CASE("Canonicalization finishes for nested divisions with shared operands", "[musym][canonicalize]")
+TEST_CASE("Canonicalization finishes for nested divisions with shared operands", "[musym][canonicalize][shared-division-operands]")
 {
     // Both divisions reuse both previous expressions. After 40 iterations, about 160 nodes yield 2^40 paths to symbols.
     auto&      Context   = detail::context();

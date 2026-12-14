@@ -36,19 +36,25 @@ target_include_directories(musym_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../
 # Register non-fuzz tests per process default effort with effort labels. Register fuzz tests under High with Catch2 tag
 # labels; they check every effort internally. ReasoningFuzzTest.cpp splits fuzz cases into parallel tests.
 foreach(Effort high medium)
+    set(DiscoveryArgs DISCOVERY_MODE PRE_TEST EXTRA_ARGS --reasoning-effort=${Effort} TEST_PREFIX "${Effort}: ")
     catch_discover_tests(
         musym_test
-        DISCOVERY_MODE
-        PRE_TEST
+        ${DiscoveryArgs}
         TEST_SPEC
-        "~[fuzz]"
-        EXTRA_ARGS
-        --reasoning-effort=${Effort}
-        TEST_PREFIX
-        "${Effort}: "
+        "~[fuzz]~[shared-division-operands]"
         PROPERTIES
         LABELS
         ${Effort})
+    catch_discover_tests(
+        musym_test
+        ${DiscoveryArgs}
+        TEST_SPEC
+        "[shared-division-operands]"
+        PROPERTIES
+        LABELS
+        ${Effort}
+        TIMEOUT
+        60)
 endforeach()
 catch_discover_tests(
     musym_test
