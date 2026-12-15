@@ -3,6 +3,18 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before 1.0, a minor version may break the API.
 
+## [0.2.0] - Unreleased
+
+### Added
+
+- The Python package `musym` in `python`: `SymInt`, `SymPredicate`, `SymEnv`, `QueryFacts` and the reasoning queries,
+  with type stubs. One wheel for Linux on x86-64 serves CPython 3.12 and later; other platforms build from source.
+
+### Changed
+
+- The shared library's SONAME is `libmusym.so.0.2`, and the CMake package rejects `find_package(musym 0.1)`. Relink
+  C++ consumers and request version 0.2.
+
 ## [0.1.0] - 2026-12-14
 
 First public release.

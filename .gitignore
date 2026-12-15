@@ -3,6 +3,12 @@
 CMakeUserPresets.json
 compile_commands.json
 
+# Python environments, caches and package builds.
+.venv/
+__pycache__/
+.pytest_cache/
+/dist/
+
 # Editor and OS files.
 .cache/
 .idea/

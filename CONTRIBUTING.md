@@ -12,6 +12,7 @@ There is no date for that. Until then, an issue is the way to get a change in.
 Open an issue with:
 
 - the musym version or commit, the compiler, and how ISL was built (IMath or GMP);
+- for the Python package, the Python version and whether you installed a wheel or built from source;
 - the expressions and facts involved, as text or as the code that builds them;
 - the reasoning effort;
 - the answer you got and the answer you expected.

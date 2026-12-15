@@ -98,6 +98,9 @@ Range queries take a `QueryFacts` snapshot. The example uses `SymEnv::snapshot` 
 transitively relevant to `I`, and `makeQueryFacts` when the complete fact list is already available (or
 `noFacts()` when there are no assumptions). You only need a `SymEnv` if you manage scoped facts.
 
+Python bindings live in [`python`](python/README.md). The expression semantics, rounding rules, fact model and
+reasoning effort levels described below apply to both C++ and Python, except that a Python `SymEnv` has a single scope.
+
 ## Symbolic values
 
 Arithmetic on a `SymInt` produces another `SymInt`. Comparing symbolic integers with an operator (`==`, `!=`,
@@ -330,8 +333,8 @@ another thread with `captureCurrentReasoningContext`.
 
 ### Source layout
 
-Public headers live in `lib/include/musym` and `core/include/musym/core`. Private headers live in `lib` and
-`core`.
+Public C++ headers live in `lib/include/musym` and `core/include/musym/core`. Private headers live in `lib` and
+`core`. Python bindings live in `python`.
 
 ## Building and testing
 
@@ -389,6 +392,12 @@ MUSYM_FUZZ_SEED=$RANDOM MUSYM_FUZZ_CASES=10000 MUSYM_FUZZ_THREAD_CASES=200 \
 On failure, the fuzz runner prints the environment variables needed to reproduce the failing case directly with
 `build/asan/test/lib/musym-test`.
 
+### Python bindings
+
+`pip install .` from the musym source directory builds and installs the Python package. It needs the dependencies of
+the C++ build, CMake 3.26 or later and the CPython development headers. The [Python README](python/README.md) covers
+installation and the Python tests.
+
 ## Using musym in a CMake project
 
 Link against `musym::musym` either from an installed package or as a subproject. The target propagates the
@@ -403,7 +412,7 @@ cmake --install build/release --prefix <prefix>
 ```
 
 ```cmake
-find_package(musym 0.1 REQUIRED)
+find_package(musym 0.2 REQUIRED)
 target_link_libraries(my_target PRIVATE musym::musym)
 ```
 
@@ -444,8 +453,8 @@ reasoning effort are usually the most useful things to include in a report.
 
 Report vulnerabilities privately through the [security policy](SECURITY.md).
 
-Tensordyne's internal CI builds and tests musym on Linux with GCC 14. macOS is not covered by CI. Windows is not
-supported: musym requires a 64-bit `long` and `__int128`.
+Tensordyne's internal CI builds and tests musym on Linux with GCC 14, and the Python package on CPython 3.12 to
+3.14. macOS is not covered by CI. Windows is not supported: musym requires a 64-bit `long` and `__int128`.
 
 ## Why musym?
 

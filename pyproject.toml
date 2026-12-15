@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (c) 2026 Tensordyne, Inc.
+
+[build-system]
+requires = ["scikit-build-core>=1.0", "nanobind==3.1.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "musym"
+dynamic = ["version"]
+description = "Symbolic integer expressions with reasoning under explicit facts"
+readme = "python/README.md"
+# The wheel includes nanobind (BSD-3-Clause), and robin-map, ISL, IMath and fmt (MIT).
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
+license-files = ["LICENSE", "python/licenses/*/LICENSE"]
+authors = [{ name = "Tensordyne, Inc." }]
+requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Software Development :: Compilers",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/tensordyne-ai/musym"
+Issues = "https://github.com/tensordyne-ai/musym/issues"
+
+# uv.lock pins these groups.
+[dependency-groups]
+# Keep this list identical to [build-system].requires: it supplies them to a build without isolation.
+build = ["scikit-build-core>=1.0", "nanobind==3.1.0"]
+test = ["pytest>=8"]
+# Check the extension against the CPython Stable ABI and validate wheel and source distribution metadata.
+check = ["abi3audit>=0.0.26", "twine>=6"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+# python/CMakeLists.txt installs only what the package needs.
+cmake.source-dir = "python"
+wheel.packages = ["python/musym"]
+# Target the CPython 3.12 Stable ABI so one wheel per platform supports all compatible versions.
+wheel.py-api = "cp312"
+# List top-level entries explicitly to omit local build directories. Listed directories can include untracked
+# files, so build release source distributions from a clean checkout.
+sdist.inclusion-mode = "explicit"
+sdist.include = [
+    "CHANGELOG.md",
+    "CMakeLists.txt",
+    "CMakePresets.json",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "pyproject.toml",
+    "uv.lock",
+    "cmake/",
+    "core/",
+    "lib/",
+    "python/",
+    "test/",
+]
+sdist.exclude = ["__pycache__/"]
+
+# In a checkout, append MUSYM_VERSION_SUFFIX, such as rc1, to the C++ project version.
+[[tool.dynamic-metadata]]
+provider = { path = "python", module = "package_version" }

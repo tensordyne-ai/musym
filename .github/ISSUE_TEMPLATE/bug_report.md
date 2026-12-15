@@ -7,7 +7,7 @@ about: Incorrect results, crashes, build failures or performance problems
 
 ## Reproducer
 
-<!-- A small C++ example, or the expressions and facts needed to reproduce the problem. -->
+<!-- A small C++ or Python example, or the expressions and facts needed to reproduce the problem. -->
 
 ## Actual behaviour
 
@@ -23,3 +23,4 @@ about: Incorrect results, crashes, build failures or performance problems
 - Reasoning effort (Low, Medium or High):
 - Compiler and platform:
 - ISL backend (IMath or GMP):
+- For the Python package: Python version, and whether it was installed from a wheel or built from source:
