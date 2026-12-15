@@ -13,7 +13,7 @@
 #include <vector>
 
 // NOTE(include): <isl/cpp.h> names std::exception_ptr by value without including <exception>, so it is
-// not self-contained. Keep <exception> above it rather than relying on an includer's order or the PCH.
+// not self-contained. Keep <exception> above it rather than relying on an includer's order.
 #include <isl/cpp.h>
 #include <isl/ctx.h>
 

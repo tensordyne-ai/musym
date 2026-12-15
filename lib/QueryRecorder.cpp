@@ -121,7 +121,7 @@ private:
 
     /// \brief Writes how often each query was asked, and stops recording.
     ///
-    /// The count file appears only once complete, so that merge counts each query once when it is absent.
+    /// Rename the file to `.calls` only after a successful write and close so readers never see partial counts.
     void writeCalls()
     {
         std::scoped_lock const Lock { mMutex };
@@ -141,7 +141,7 @@ private:
         if (Written && std::rename(Partial.c_str(), (mPath + ".calls").c_str()) == 0)
             return;
         std::remove(Partial.c_str());
-        std::fprintf(stderr, "musym: MUSYM_RECORD: %s.calls cannot be written; merge counts each query once\n", mPath.c_str());
+        std::fprintf(stderr, "musym: MUSYM_RECORD: %s.calls cannot be written; the call counts are lost\n", mPath.c_str());
     }
 
     std::string                                  mPrefix;
@@ -153,10 +153,11 @@ private:
     std::vector<std::size_t>                     mCalls;
 };
 
-/// \brief The corpus line of a query: kind, calls (counted in the .calls file), text, predicates separated by \x1f.
-/// \return \c nullopt if the query or a fact prints longer than \c MaxTextLength, which no corpus could parse back.
+/// \brief Formats a tab-separated line with the query kind, a count of 1, the query text and the predicates.
+///        `\x1f` separates predicates. The `.calls` file holds the total count for each line.
+/// \return \c nullopt if the printed query or any individual predicate exceeds \c MaxTextLength bytes.
 template<typename Print>
-std::optional<std::string> corpusLine(char const* Kind, Print const& print, QueryFacts const& Facts)
+std::optional<std::string> recordLine(char const* Kind, Print const& print, QueryFacts const& Facts)
 {
     try
     {
@@ -186,7 +187,7 @@ bool recordOutermost(char const* Kind, Print const& print, QueryFacts const& Fac
     if (Instance == nullptr)
         return false;
     if (QueryDepth == 0)
-        if (std::optional<std::string> const Line = corpusLine(Kind, print, Facts))
+        if (std::optional<std::string> const Line = recordLine(Kind, print, Facts))
             Instance->record(*Line);
     // Increment after recording so that an exception leaves the depth unchanged.
     ++QueryDepth;
