@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Tensordyne, Inc.
 
+#include <unordered_set>
+
 // Every installed header: building this checks that the install holds everything they include.
 #include <musym/Canonicalize.hpp>
 #include <musym/Declarations.hpp>
@@ -34,5 +36,11 @@ int main()
 {
     auto const N     = musym::SymInt::symbol("n");
     auto const Facts = musym::makeQueryFacts({ N >= 1 });
-    return (roundUp(N, 4) >= N).prove(Facts).isTrue() ? 0 : 1;
+    // libmusym defines the std::hash operators for scopes and provenance tokens, so this links only if it exports them.
+    musym::SymEnv                                   Env;
+    auto const                                      Scope = Env.createScope(Env.rootScope());
+    std::unordered_set<musym::ScopeId> const        Scopes { Env.rootScope(), Scope };
+    std::unordered_set<musym::FactProvenance> const Provenances { Env.createProvenance(Scope) };
+    bool const                                      Hashed = Scopes.contains(Scope) && Provenances.size() == 1;
+    return Hashed && (roundUp(N, 4) >= N).prove(Facts).isTrue() ? 0 : 1;
 }

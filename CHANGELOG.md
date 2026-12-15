@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
   GCC 14, Clang 19 and Apple Clang 17.
 - The tests now link with Clang on Linux AArch64 and build with libc++ before version 20 (Apple Clang 17 or
   Clang 19 with libc++).
+- libmusym now exports only symbols whose mangled names contain `5musym`. In 0.1.0, it also exported symbols
+  from statically linked dependencies such as ISL, GMP and fmt. Other libraries in the same process could bind
+  to those symbols instead of their own copies.
 
 ## [0.1.0] - 2026-12-14
 

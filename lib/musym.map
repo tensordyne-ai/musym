@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (c) 2026 Tensordyne, Inc.
+
+# ELF version script. Match the length-prefixed name 5musym even in template arguments (see CMakeLists.txt).
+{
+  global: *5musym*;
+  local: *;
+};

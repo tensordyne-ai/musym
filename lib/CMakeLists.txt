@@ -71,9 +71,20 @@ target_compile_features(musym PUBLIC cxx_std_23)
 target_include_directories(musym PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # WHOLE_ARCHIVE (--whole-archive, -force_load) includes every object file in the core archive.
 target_link_libraries(musym PUBLIC fmt::fmt PRIVATE isl::isl $<LINK_LIBRARY:WHOLE_ARCHIVE,musym_core>)
-# On ELF, bind calls to exported functions within libmusym to bypass the procedure linkage table (PLT). Nothing
-# interposes these symbols. macOS needs no flag because its two-level namespace binds them this way by default.
-if(NOT APPLE)
+# Hide symbols from statically linked dependencies such as ISL so other libraries in the process cannot bind to
+# libmusym's copies instead of their own. The export lists match 5musym anywhere in a mangled name. Requiring the prefix
+# _ZN5musym would hide template instantiations for musym types and the std::hash operators for ScopeId and
+# FactProvenance.
+if(APPLE)
+    set(_export_list ${CMAKE_CURRENT_SOURCE_DIR}/musym.exp)
+    target_link_options(musym PRIVATE LINKER:-exported_symbols_list,${_export_list})
+else()
+    set(_export_list ${CMAKE_CURRENT_SOURCE_DIR}/musym.map)
+    target_link_options(musym PRIVATE LINKER:--version-script=${_export_list})
+    # Bind calls to exported functions within libmusym to bypass the procedure linkage table (PLT). Nothing interposes
+    # these symbols. macOS needs no flag because its two-level namespace binds them this way by default.
     target_link_options(musym PRIVATE LINKER:-Bsymbolic-functions)
     target_compile_options(musym PRIVATE -fno-semantic-interposition)
 endif()
+# Relink when the list changes.
+set_property(TARGET musym APPEND PROPERTY LINK_DEPENDS ${_export_list})

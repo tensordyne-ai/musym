@@ -32,14 +32,10 @@ nanobind_add_module(
     src/SymPredicateBindings.cpp)
 target_link_libraries(_musym PRIVATE musym::musym)
 
-# Export from libmusym only the symbols that libmusym.map selects, and hide the symbols of the archives linked into the
-# extension module, so that code linked into either statically does not interpose on other copies in the process. The
-# extension module still exports weak symbols: inline functions, template instantiations and type information. ELF
-# linkers only.
+# On ELF, hide symbols from static archives so other libraries in the process cannot bind to the extension's copies.
+# lib/CMakeLists.txt restricts libmusym's exports for the same reason. The extension still exports weak symbols for
+# inline functions, template instantiations and type information.
 if(NOT APPLE)
-    set(musym_version_script ${CMAKE_CURRENT_SOURCE_DIR}/libmusym.map)
-    target_link_options(musym PRIVATE "LINKER:--version-script=${musym_version_script}")
-    set_property(TARGET musym APPEND PROPERTY LINK_DEPENDS ${musym_version_script})
     target_link_options(_musym PRIVATE "LINKER:--exclude-libs,ALL")
 endif()
 

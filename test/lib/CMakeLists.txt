@@ -79,3 +79,10 @@ catch_discover_tests(
     TEST_PREFIX
     "high: "
     ADD_TAGS_AS_LABELS)
+
+# Check the symbols that libmusym exports, unless a parent project supplies musym as another kind of target.
+get_target_property(musym_type musym TYPE)
+if(musym_type STREQUAL "SHARED_LIBRARY")
+    add_test(NAME musym_exports COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBRARY=$<TARGET_FILE:musym> -P
+                                        ${CMAKE_CURRENT_SOURCE_DIR}/CheckExports.cmake)
+endif()
