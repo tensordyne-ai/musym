@@ -85,10 +85,14 @@ Value times(Value const A, Value const B)
         return A;
     if (!B.isDefined())
         return B;
-    Int128 Product = 0;
-    if (__builtin_mul_overflow(A.Number, B.Number, &Product))
+    // Multiply unsigned magnitudes to avoid a link error on Linux AArch64. For signed 128-bit operands, Clang 19
+    // compiles __builtin_mul_overflow to a call to __muloti4, which libgcc does not provide.
+    auto const magnitude = [](Int128 const N) { return N < 0 ? -static_cast<UInt128>(N) : static_cast<UInt128>(N); };
+    UInt128    Product   = 0;
+    if (__builtin_mul_overflow(magnitude(A.Number), magnitude(B.Number), &Product) || Product > static_cast<UInt128>(ReferenceLimit))
         return Value { Value::States::OutOfRange };
-    return number(Product);
+    auto const ProductMagnitude = static_cast<Int128>(Product);
+    return number((A.Number < 0) != (B.Number < 0) ? -ProductMagnitude : ProductMagnitude);
 }
 
 Value plus(Value const A, Value const B)

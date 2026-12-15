@@ -4,6 +4,7 @@
 #include "FuzzModel.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -47,6 +48,29 @@ IntT ceilDiv(IntT A, IntT B)
     return (A % B != 0 && ((A < 0) == (B < 0))) ? Q + 1 : Q;
 }
 
+/// \brief Returns true if A * B overflows IntT. Otherwise, stores the product in Result and returns false.
+template<typename IntT>
+bool mulOverflow(IntT const A, IntT const B, IntT& Result)
+{
+    if constexpr (sizeof(IntT) <= sizeof(std::int64_t))
+        return __builtin_mul_overflow(A, B, &Result);
+    else
+    {
+        // Multiply unsigned magnitudes to avoid a link error on Linux AArch64. For signed 128-bit operands, Clang 19
+        // compiles __builtin_mul_overflow to a call to __muloti4, which libgcc does not provide.
+        __extension__ using UInt128 = unsigned __int128;
+        auto const magnitude        = [](IntT const V) { return V < 0 ? -static_cast<UInt128>(V) : static_cast<UInt128>(V); };
+        bool const Negative         = (A < 0) != (B < 0);
+        // Signed 128-bit products range from -2^127 to 2^127 - 1, so the magnitude limit depends on the sign.
+        UInt128 const Limit   = (UInt128 { 1 } << 127U) - (Negative ? 0U : 1U);
+        UInt128       Product = 0;
+        if (__builtin_mul_overflow(magnitude(A), magnitude(B), &Product) || Product > Limit)
+            return true;
+        Result = static_cast<IntT>(Negative ? -Product : Product);
+        return false;
+    }
+}
+
 /// \brief Evaluates \p T in \p IntT at \p At; returns nullopt for undefined values, overflow, or a failed \p Check.
 ///
 /// This reference evaluator uses native integer arithmetic on the original generated tree. Expected values must
@@ -77,14 +101,14 @@ std::optional<IntT> evaluateAs(Term const& T, Point const& At, CheckT const& Che
     {
     case Ops::Add: return __builtin_add_overflow(Args[0], Args[1], &Result) ? std::nullopt : Check(Result);
     case Ops::Sub: return __builtin_sub_overflow(Args[0], Args[1], &Result) ? std::nullopt : Check(Result);
-    case Ops::Mul: return __builtin_mul_overflow(Args[0], Args[1], &Result) ? std::nullopt : Check(Result);
+    case Ops::Mul: return mulOverflow(Args[0], Args[1], Result) ? std::nullopt : Check(Result);
     case Ops::Neg: return -Args[0];
     case Ops::Abs: return Args[0] < 0 ? -Args[0] : Args[0];
     case Ops::Min: return std::min(Args[0], Args[1]);
     case Ops::Max: return std::max(Args[0], Args[1]);
     case Ops::MinList: return std::ranges::min(Args);
     case Ops::MaxList: return std::ranges::max(Args);
-    case Ops::Square: return __builtin_mul_overflow(Args[0], Args[0], &Result) ? std::nullopt : Check(Result);
+    case Ops::Square: return mulOverflow(Args[0], Args[0], Result) ? std::nullopt : Check(Result);
     default: break;
     }
 
@@ -99,7 +123,7 @@ std::optional<IntT> evaluateAs(Term const& T, Point const& At, CheckT const& Che
     case Ops::DivTruncate: return A / B;
     case Ops::Modulo: return A % B;
     case Ops::ModuloSize: return A - B * floorDiv(A, B);
-    case Ops::RoundUp: return __builtin_mul_overflow(B, ceilDiv(A, B), &Result) ? std::nullopt : Check(Result);
+    case Ops::RoundUp: return mulOverflow(B, ceilDiv(A, B), Result) ? std::nullopt : Check(Result);
     default: break;
     }
     return std::nullopt;

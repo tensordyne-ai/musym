@@ -13,18 +13,26 @@ project(
 option(MUSYM_BUILD_TESTS "Build musym's tests" ${PROJECT_IS_TOP_LEVEL})
 option(MUSYM_INSTALL "Generate install rules for the musym CMake package" ${PROJECT_IS_TOP_LEVEL})
 
-# Check for C++23 explicit object parameters at configure time so older compilers get a clear error.
+# Report unsupported toolchains at configure time. Clang 18 supports explicit object parameters, but libstdc++ does not
+# expose std::expected to it.
 include(CheckCXXSourceCompiles)
 block()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-check_cxx_source_compiles(
-    "int main() { return [](this auto const& Self, int N) -> int { return N == 0 ? 0 : Self(N - 1); }(1); }"
-    MUSYM_HAVE_EXPLICIT_OBJECT_PARAMETERS)
+set(_cxx23_test "#include <expected>\nint main() { std::expected<int, int> const E { 0 }; ")
+string(APPEND _cxx23_test
+       "return *E + [](this auto const& Self, int N) -> int { return N == 0 ? 0 : Self(N - 1); }(1); }")
+check_cxx_source_compiles("${_cxx23_test}" MUSYM_HAVE_CXX23_FEATURES)
 endblock()
-if(NOT MUSYM_HAVE_EXPLICIT_OBJECT_PARAMETERS)
-    message(FATAL_ERROR "musym requires C++23 explicit object parameters (GCC 14 or later, Clang 18 or later). "
-                        "Found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
+if(NOT MUSYM_HAVE_CXX23_FEATURES)
+    message(FATAL_ERROR "musym requires C++23 explicit object parameters and std::expected. Use GCC 14+, Clang 19+ "
+                        "or Apple Clang 17+. Found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
+endif()
+# With libc++, Clang 18 passes the check but crashes compiling a recursive lambda with an explicit object parameter in
+# core/Expr.cpp.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19)
+    message(FATAL_ERROR "musym requires Clang 19 or later. Clang 18 crashes while compiling core/Expr.cpp. "
+                        "Found Clang ${CMAKE_CXX_COMPILER_VERSION}.")
 endif()
 
 # Reuse fmt::fmt when the parent project supplies it.

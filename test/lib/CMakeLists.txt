@@ -32,6 +32,18 @@ set_target_properties(musym_test PROPERTIES OUTPUT_NAME musym-test)
 target_link_libraries(musym_test PRIVATE musym::musym Catch2::Catch2)
 # Tests include private headers from lib.
 target_include_directories(musym_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../lib)
+# Before version 20, libc++ requires -fexperimental-library for std::jthread (Apple Clang 17 and Clang 19 with libc++).
+# Check whether the tests can compile and link without the flag.
+include(CheckCXXSourceCompiles)
+block()
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+check_cxx_source_compiles("#include <thread>\nint main() { std::jthread Thread { [] {} }; }" MUSYM_HAVE_JTHREAD)
+endblock()
+if(NOT MUSYM_HAVE_JTHREAD)
+    target_compile_options(musym_test PRIVATE -fexperimental-library)
+    target_link_options(musym_test PRIVATE -fexperimental-library)
+endif()
 
 # Register non-fuzz tests per process default effort with effort labels. Register fuzz tests under High with Catch2 tag
 # labels; they check every effort internally. ReasoningFuzzTest.cpp splits fuzz cases into parallel tests.

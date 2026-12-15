@@ -15,6 +15,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The shared library's SONAME is `libmusym.so.0.2`, and the CMake package rejects `find_package(musym 0.1)`. Relink
   C++ consumers and request version 0.2.
 
+### Fixed
+
+- Clang 18 cannot build musym, though 0.1.0 listed it as supported. CMake now checks for `std::expected` and
+  rejects Clang 18 at configure time with an error that lists the required version. The minimum versions are
+  GCC 14, Clang 19 and Apple Clang 17.
+- The tests now link with Clang on Linux AArch64 and build with libc++ before version 20 (Apple Clang 17 or
+  Clang 19 with libc++).
+
 ## [0.1.0] - 2026-12-14
 
 First public release.

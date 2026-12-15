@@ -338,9 +338,9 @@ Public C++ headers live in `lib/include/musym` and `core/include/musym/core`. Pr
 
 ## Building and testing
 
-Standalone builds require CMake 3.25 or later, `fmt`, `ISL` and a C++23 compiler targeting a 64-bit LP64
-platform with explicit object parameters and `__int128` (GCC 14+ or Clang 18+). Building the tests also requires
-Catch2 3.
+Standalone builds require CMake 3.25 or later, `fmt`, `ISL` and a C++23 compiler targeting a 64-bit LP64 platform.
+Use GCC 14+, Clang 19+ or Apple Clang 17+ (Xcode 16.3+). The compiler must support explicit object parameters and
+`__int128`, and the standard library must provide `std::expected`. Building the tests also requires Catch2 3.
 
 Run these commands from the musym source directory:
 
@@ -453,8 +453,11 @@ reasoning effort are usually the most useful things to include in a report.
 
 Report vulnerabilities privately through the [security policy](SECURITY.md).
 
-Tensordyne's internal CI builds and tests musym on Linux with GCC 14, and the Python package on CPython 3.12 to
-3.14. macOS is not covered by CI. Windows is not supported: musym requires a 64-bit `long` and `__int128`.
+Tensordyne's internal CI builds and tests musym on Linux with GCC 14 and Clang 19. It builds the Python package
+with CPython 3.12 and tests it on CPython 3.12 to 3.14.
+
+On macOS, musym builds and passes its tests with Apple Clang, but CI does not cover macOS.
+musym does not support Windows because it requires a 64-bit `long` and `__int128`.
 
 ## Why musym?
 
