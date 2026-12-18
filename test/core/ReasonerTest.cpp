@@ -541,6 +541,185 @@ TEST_CASE("A product of a symbolic divisor and its quotient is bounded by the qu
     CHECK(range(Reasoner(ctx(), facts({ "0 <= T", "T <= 8", "1 <= N" })), "N - T*floordiv(N, T)") == Range { 0, 7 });
 }
 
+TEST_CASE("An equality with a product defines its symbol inside a quotient, remainder or product", "[core][reasoner]")
+{
+    // The facts say nothing about the sign of a, and the quotient has no value at a = 0.
+    Reasoner const R(ctx(), facts({ "s == a*b" }));
+    for (auto const E : { Efforts::Low, Efforts::Medium })
+    {
+        CAPTURE(E);
+        CHECK(prove(R, "floordiv(s, a) == b", E) == true);
+        CHECK(prove(R, "ceildiv(s, a) == b", E) == true);
+        CHECK(prove(R, "truncdiv(s, a) == b", E) == true);
+        CHECK(prove(R, "exactdiv(s, a) == b", E) == true);
+        CHECK(prove(R, "mod(s, a) == 0", E) == true);
+        CHECK(prove(R, "floordiv(s, b) == a", E) == true);
+        CHECK(prove(R, "floordiv(s + a, a) == b + 1", E) == true);
+        CHECK(prove(R, "floordiv(2*s, 2*a) == b", E) == true);
+        CHECK(prove(R, "floordiv(c*s, a) == b*c", E) == true);
+        CHECK(prove(R, "floordiv(a*b*c, s) == c", E) == true);
+        CHECK(prove(R, "c*s == a*b*c", E) == true);
+        CHECK(prove(R, "s**2 == a**2*b**2", E) == true);
+        CHECK(prove(R, "floordiv(s, a) <= b", E) == true);
+        CHECK(prove(R, "floordiv(s, a) == b + 1", E) == false);
+        CHECK(prove(R, "floordiv(s, a) != b", E) == false);
+        CHECK(range(R, "floordiv(s, a) - b", E) == Range { 0, 0 });
+        CHECK(range(R, "mod(s, a)", E) == Range { 0, 0 });
+        CHECK(R.sign(parsed("b - ceildiv(s, a)"), E) == Signs::Zero);
+        CHECK(R.canonical(parsed("floordiv(s, a) - b"), E) == constant(ctx(), 0));
+        CHECK(R.canonical(parsed("mod(s, a)"), E) == constant(ctx(), 0));
+        CHECK(R.canonical(parsed("min(b, floordiv(s, a))"), E) == symbol(ctx(), "b"));
+        // The definition bounds these expressions, but each still has multiple possible values and keeps its canonical form.
+        CHECK(R.canonical(parsed("floordiv(s, a)"), E) == parsed("floordiv(s, a)"));
+        CHECK(R.canonical(parsed("c*s"), E) == parsed("c*s"));
+        // Nothing relates s to c.
+        CHECK(prove(R, "floordiv(s, c) == b", E) == Indeterminate);
+    }
+    // These additional constraints preserve the proof. The symbol can appear on either side with either sign.
+    CHECK(
+        prove(Reasoner(ctx(), facts({ "a*b == s", "2 <= a", "0 == mod(b, 32)", "b <= 128" })), "floordiv(s, a) == b", Efforts::Low) == true
+    );
+    CHECK(prove(Reasoner(ctx(), facts({ "a*b - s == 0", "a <= -1" })), "floordiv(s, a) == b", Efforts::Low) == true);
+    CHECK(prove(Reasoner(ctx(), facts({ "s + c == a*b" })), "floordiv(s + c, a) == b", Efforts::Low) == true);
+    CHECK(prove(Reasoner(ctx(), facts({ "s == a*b + a*c" })), "floordiv(s, a) == b + c", Efforts::Low) == true);
+}
+
+TEST_CASE("A quotient inherits bounds from both the original expression and its definition form", "[core][reasoner]")
+{
+    Reasoner const R(ctx(), facts({ "s == a*b", "b >= 3", "floordiv(s, a) <= 7" }));
+    CHECK(range(R, "floordiv(s, a)", Efforts::Low) == Range { 3, 7 });
+}
+
+TEST_CASE("A definition decides only what holds wherever the quotient has a value", "[core][reasoner]")
+{
+    // s + 1 == a*b: floordiv(s, a) - b is floordiv(-1, a), which is -1 for a >= 2, 0 for a <= -2 and 1 at a = -1.
+    CHECK(prove(Reasoner(ctx(), facts({ "s + 1 == a*b" })), "floordiv(s, a) == b") == Indeterminate);
+    CHECK(prove(Reasoner(ctx(), facts({ "s + 1 == a*b", "2 <= a" })), "floordiv(s, a) == b") == false);
+    CHECK(prove(Reasoner(ctx(), facts({ "s + 1 == a*b", "2 <= a" })), "floordiv(s, a) == b - 1") == true);
+    CHECK(prove(Reasoner(ctx(), facts({ "s + 1 == a*b", "a <= -2" })), "floordiv(s, a) == b") == true);
+    CHECK(range(Reasoner(ctx(), facts({ "s + 1 == a*b", "a <= -1" })), "floordiv(s, a) - b") == Range { 0, 1 });
+    // A divisor that may be zero: the relation holds at every other value of a.
+    Reasoner const MaybeZero(ctx(), facts({ "s == a*b", "-3 <= a", "a <= 3" }));
+    CHECK(prove(MaybeZero, "floordiv(s, a) == b") == true);
+    CHECK(prove(MaybeZero, "a != 0") == Indeterminate);
+    // With a = 0 the facts leave s = 0 and say nothing about b.
+    Reasoner const Zero(ctx(), facts({ "s == a*b", "a == 0" }));
+    CHECK(prove(Zero, "s == 0") == true);
+    CHECK(prove(Zero, "b == 0") == Indeterminate);
+    CHECK(range(Zero, "b") == Range { std::nullopt, std::nullopt });
+    // An inequality, or a coefficient other than 1 or -1, defines nothing.
+    CHECK(prove(Reasoner(ctx(), facts({ "s <= a*b" })), "floordiv(s, a) == b") == Indeterminate);
+    CHECK(prove(Reasoner(ctx(), facts({ "2*s == a*b" })), "floordiv(a*b, s) == 2") == Indeterminate);
+    // An equality without a product defines nothing: its symbol stays hidden inside the quotient.
+    CHECK(prove(Reasoner(ctx(), facts({ "s == a + 1" })), "floordiv(s, c) == floordiv(a + 1, c)") == Indeterminate);
+}
+
+TEST_CASE("Definitions compose through chained equalities, and a cyclic one defines nothing", "[core][reasoner]")
+{
+    Reasoner const Chained(ctx(), facts({ "a == b*c", "b == d*e" }));
+    CHECK(prove(Chained, "floordiv(a, d) == c*e", Efforts::Low) == true);
+    CHECK(prove(Chained, "floordiv(a, c*d) == e", Efforts::Low) == true);
+    CHECK(prove(Chained, "mod(a, b) == 0", Efforts::Low) == true);
+    CHECK(prove(Chained, "floordiv(a, e) == b", Efforts::Low) == Indeterminate);
+    // Substituting a == b*c into b == a*d gives b == b*c*d, with b on both sides.
+    Reasoner const Cyclic(ctx(), facts({ "a == b*c", "b == a*d" }));
+    CHECK(prove(Cyclic, "floordiv(a, c) == b") == true);
+    CHECK(prove(Cyclic, "c*d == 1") == Indeterminate);    // a = b = 0 holds with any c and d
+    CHECK(prove(Cyclic, "a == 0") == Indeterminate);      // a = b = c = d = 1 holds too
+    // Two equalities for one symbol: the first in structural order defines it, and the other becomes a*b == c*d.
+    Reasoner const Twice(ctx(), facts({ "s == c*d", "s == a*b" }));
+    CHECK(prove(Twice, "floordiv(s, a) == b") == true);
+    CHECK(prove(Twice, "floordiv(s, c) == d") == Indeterminate);
+    CHECK(prove(Twice, "a*b == c*d") == true);
+    // Facts that contradict each other decide nothing.
+    Reasoner const Contradictory(ctx(), facts({ "s == a*b", "s == a*b + 1" }));
+    CHECK(Contradictory.isContradictory());
+    CHECK(prove(Contradictory, "floordiv(s, a) == b") == Indeterminate);
+}
+
+TEST_CASE("A definition form that leaves int64 is not used", "[core][reasoner]")
+{
+    Reasoner const R(ctx(), facts({ "s == 9223372036854775807*a*b" }));
+    CHECK(prove(R, "floordiv(s, a) == 9223372036854775807*b") == true);
+    // Substituting for s in 2*s would overflow the int64 coefficient.
+    CHECK(prove(R, "floordiv(2*s, a) == 2*floordiv(s, a)") == Indeterminate);
+    CHECK(range(R, "floordiv(2*s, a) - b") == Range { std::nullopt, std::nullopt });
+    CHECK(R.canonical(parsed("floordiv(2*s, a)")) == parsed("floordiv(2*s, a)"));
+}
+
+TEST_CASE("Definitions do not depend on the order of the facts, and only the first 16 are made", "[core][reasoner]")
+{
+    std::vector<char const*> Texts { "s == a*b", "s == c*d", "t == e*s", "2 <= a" };
+    std::vector<std::string> First;
+    std::ranges::sort(Texts, [](char const* A, char const* B) { return std::string(A) < std::string(B); });
+    do
+    {
+        Reasoner const           R(ctx(), facts(Texts));
+        std::vector<std::string> Answers;
+        for (auto const E : { Efforts::Low, Efforts::Medium })
+        {
+            for (auto const* Question : { "floordiv(s, a) == b", "floordiv(s, c) == d", "floordiv(t, a*e) == b", "mod(t, s) == 0" })
+                Answers.emplace_back(prove(R, Question, E).toString());
+            auto const [Lower, Upper] = range(R, "floordiv(t, a) - b*e", E);
+            Answers.push_back(std::to_string(Lower.value_or(-1)) + ".." + std::to_string(Upper.value_or(-1)));
+            Answers.push_back(toString(R.canonical(parsed("floordiv(t, e) - s + mod(s, b)"), E)));
+        }
+        if (First.empty())
+            First = Answers;
+        CHECK(Answers == First);
+    } while (std::ranges::next_permutation(Texts, [](char const* A, char const* B) { return std::string(A) < std::string(B); }).found);
+    CHECK(First[0] == "True");
+    CHECK(First[2] == "True");
+
+    // Each of the 20 equalities uses distinct symbols, starting with p00 == q00*r00.
+    std::vector<std::string> Equalities;
+    std::vector<std::string> Questions;
+    for (int i = 0; i < 20; ++i)
+    {
+        auto const N = std::string(i < 10 ? "0" : "") + std::to_string(i);
+        Equalities.push_back("p" + N + " == q" + N + "*r" + N);
+        Questions.push_back("floordiv(p" + N + ", q" + N + ") == r" + N);
+    }
+    std::vector<char const*> Pointers;
+    for (auto const& E : Equalities)
+        Pointers.push_back(E.c_str());
+    Reasoner const Many(ctx(), facts(Pointers));
+    CHECK(std::ranges::count_if(Questions, [&](std::string const& Q) { return prove(Many, Q.c_str()) == true; }) == 16);
+}
+
+TEST_CASE("Threads asking one reasoner about a defined symbol get the answers one thread gets", "[core][reasoner]")
+{
+    auto const Facts = facts({ "s == a*b", "t == c*s", "1 <= a", "a <= 64", "0 <= b", "b <= 4096" });
+    // Parse before starting the threads so only the main thread runs Catch2 assertions.
+    auto const Questions = facts(
+        { "floordiv(s, a) == b", "mod(t, a) == 0", "floordiv(t, c*a) <= b", "floordiv(s + 1, a) == b", "c*s == t", "floordiv(s, b) == a" }
+    );
+    auto const ask = [&](Reasoner const& R, std::size_t const First)
+    {
+        std::vector<std::string> Answers(Questions.size());
+        for (std::size_t k = 0; k < Questions.size(); ++k)
+        {
+            auto const I = (First + k) % Questions.size();
+            Answers[I]   = std::string(R.prove(Questions[I], Efforts::Low).toString()) + " "
+                           + std::string(R.prove(Questions[I], Efforts::Medium).toString());
+        }
+        return Answers;
+    };
+    Reasoner const Alone(ctx(), Facts);
+    auto const     Expected = ask(Alone, 0);
+    CHECK(Expected[0] == "True True");
+
+    Reasoner const                        Shared(ctx(), Facts);
+    std::vector<std::vector<std::string>> Results(8);
+    std::vector<std::thread>              Threads;
+    for (std::size_t t = 0; t < Results.size(); ++t)
+        Threads.emplace_back([&, t] { Results[t] = ask(Shared, t); });
+    for (auto& T : Threads)
+        T.join();
+    for (auto const& R : Results)
+        CHECK(R == Expected);
+}
+
 TEST_CASE("Bounds on a floor quotient bound its positive divisor", "[core][reasoner]")
 {
     auto const Effort   = GENERATE(Efforts::Low, Efforts::Medium);

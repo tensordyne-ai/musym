@@ -412,7 +412,7 @@ cmake --install build/release --prefix <prefix>
 ```
 
 ```cmake
-find_package(musym 0.2 REQUIRED)
+find_package(musym 0.3 REQUIRED)
 target_link_libraries(my_target PRIVATE musym::musym)
 ```
 

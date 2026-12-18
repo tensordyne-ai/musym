@@ -10,7 +10,7 @@ set(MUSYM_SOURCE_DIR "" CACHE PATH "Path to a musym source tree to build as a su
 if(MUSYM_SOURCE_DIR)
     add_subdirectory(${MUSYM_SOURCE_DIR} musym)
 else()
-    find_package(musym 0.2 REQUIRED)
+    find_package(musym 0.3 REQUIRED)
 endif()
 
 add_executable(musym_consumer main.cpp)

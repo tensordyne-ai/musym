@@ -1054,6 +1054,63 @@ std::string answer(Reasoner const& R, Question const& Q, Efforts const E = Effor
     return {};
 }
 
+/// \brief Checks the answer from \p R to \p Q at each satisfying point of \p Case where the question is defined.
+///        Skips out-of-range rewrites.
+/// \returns True for a bound, a determinate sign or truth value, or a changed expression.
+bool checkAnswer(FactCase const& Case, Reasoner const& R, Question const& Q)
+{
+    Interval            Range;
+    Signs               Sign = Signs::Indeterminate;
+    std::optional<Expr> Rewritten;
+    Tribool             Truth;
+    switch (Q.Kind)
+    {
+    case Question::Kinds::Range: Range = R.range(Q.Value); break;
+    case Question::Kinds::Sign: Sign = R.sign(Q.Value); break;
+    case Question::Kinds::Simplify: Rewritten = R.simplify(Q.Value); break;
+    case Question::Kinds::Canonical: Rewritten = R.canonical(Q.Value); break;
+    case Question::Kinds::Prove: Truth = R.prove(Q.Relation); break;
+    }
+    for (auto const& At : Case.SatisfyingPoints)
+    {
+        auto const V = evaluate(Q.LHS, At);
+        if (!V.isDefined())
+            continue;
+        auto const N     = V.Number;
+        auto const where = [&] { return text(Case) + "; question " + text(Q.LHS) + "; at " + text(At) + ", value " + text(V); };
+        switch (Q.Kind)
+        {
+        case Question::Kinds::Range:
+            if ((Range.Lower && N < *Range.Lower) || (Range.Upper && N > *Range.Upper))
+                FAIL(where() << ": " << answer(R, Q));
+            break;
+        case Question::Kinds::Sign:
+            if (!(Sign == Signs::Indeterminate || (Sign == Signs::Negative && N < 0) || (Sign == Signs::NonPositive && N <= 0)
+                  || (Sign == Signs::Zero && N == 0) || (Sign == Signs::NonNegative && N >= 0) || (Sign == Signs::Positive && N > 0)))
+                FAIL(where() << ": " << answer(R, Q));
+            break;
+        case Question::Kinds::Simplify:
+        case Question::Kinds::Canonical:
+        {
+            auto const W = evaluate(*Rewritten, At);
+            if (W.State != Value::States::OutOfRange && (!W.isDefined() || W.Number != N))
+                FAIL(where() << ": " << answer(R, Q) << " evaluates to " << text(W));
+            break;
+        }
+        case Question::Kinds::Prove:
+        {
+            auto const B = evaluate(Q.RHS, At);
+            if (!Truth.isIndeterminate() && B.isDefined() && holds(Q.Comparison, N, B.Number) != Truth.isTrue())
+                FAIL(
+                    where() << " vs " << text(Q.RHS) << " (" << static_cast<int>(Q.Comparison) << ") = " << text(B) << ": " << answer(R, Q)
+                );
+            break;
+        }
+        }
+    }
+    return Range.Lower || Range.Upper || Sign != Signs::Indeterminate || (Rewritten && *Rewritten != Q.Value) || !Truth.isIndeterminate();
+}
+
 }    // namespace
 
 TEST_CASE("Reasoner answers hold at every satisfying point within the coordinate limits", "[core][reasoner][property]")
@@ -1065,65 +1122,118 @@ TEST_CASE("Reasoner answers hold at every satisfying point within the coordinate
         auto const     Case = factCase(G);
         Reasoner const R(ctx(), Case.Facts);
         for (auto const& Q : questions(G))
-        {
-            Interval            Range;
-            Signs               Sign = Signs::Indeterminate;
-            std::optional<Expr> Rewritten;
-            Tribool             Truth;
-            switch (Q.Kind)
-            {
-            case Question::Kinds::Range: Range = R.range(Q.Value); break;
-            case Question::Kinds::Sign: Sign = R.sign(Q.Value); break;
-            case Question::Kinds::Simplify: Rewritten = R.simplify(Q.Value); break;
-            case Question::Kinds::Canonical: Rewritten = R.canonical(Q.Value); break;
-            case Question::Kinds::Prove: Truth = R.prove(Q.Relation); break;
-            }
-            Decided += (Range.Lower || Range.Upper || Sign != Signs::Indeterminate || (Rewritten && *Rewritten != Q.Value)
-                        || !Truth.isIndeterminate())
-                           ? 1
-                           : 0;
-            for (auto const& At : Case.SatisfyingPoints)
-            {
-                auto const V = evaluate(Q.LHS, At);
-                if (!V.isDefined())
-                    continue;
-                auto const N     = V.Number;
-                auto const where = [&] { return text(Case) + "; question " + text(Q.LHS) + "; at " + text(At) + ", value " + text(V); };
-                switch (Q.Kind)
-                {
-                case Question::Kinds::Range:
-                    if ((Range.Lower && N < *Range.Lower) || (Range.Upper && N > *Range.Upper))
-                        FAIL(where() << ": " << answer(R, Q));
-                    break;
-                case Question::Kinds::Sign:
-                    if (!(Sign == Signs::Indeterminate || (Sign == Signs::Negative && N < 0) || (Sign == Signs::NonPositive && N <= 0)
-                          || (Sign == Signs::Zero && N == 0) || (Sign == Signs::NonNegative && N >= 0)
-                          || (Sign == Signs::Positive && N > 0)))
-                        FAIL(where() << ": " << answer(R, Q));
-                    break;
-                case Question::Kinds::Simplify:
-                case Question::Kinds::Canonical:
-                {
-                    auto const W = evaluate(*Rewritten, At);
-                    if (W.State != Value::States::OutOfRange && (!W.isDefined() || W.Number != N))
-                        FAIL(where() << ": " << answer(R, Q) << " evaluates to " << text(W));
-                    break;
-                }
-                case Question::Kinds::Prove:
-                {
-                    auto const B = evaluate(Q.RHS, At);
-                    if (!Truth.isIndeterminate() && B.isDefined() && holds(Q.Comparison, N, B.Number) != Truth.isTrue())
-                        FAIL(
-                            where() << " vs " << text(Q.RHS) << " (" << static_cast<int>(Q.Comparison) << ") = " << text(B) << ": "
-                                    << answer(R, Q)
-                        );
-                    break;
-                }
-                }
-            }
-        }
+            Decided += checkAnswer(Case, R, Q) ? 1 : 0;
     }
     CHECK(Decided >= 600);
+}
+
+namespace
+{
+
+/// \brief A fact case with a product equality defining one coordinate and questions involving that coordinate.
+struct DefinitionCase
+{
+    FactCase              Case;
+    std::vector<Question> Questions;
+};
+
+/// \brief Adds an equality such as `z == x*y`, `x == -y*z + 2` or `y == z*x**2 + z` to \c factCase.
+///        Extends \c questions with quotients, remainders and products involving the defined coordinate, both
+///        on their own and in comparisons with another coordinate, a literal or a generated expression.
+DefinitionCase definitionCase(Generator& G)
+{
+    DefinitionCase Result { factCase(G), questions(G) };
+    auto& [Case, Questions] = Result;
+    std::vector<std::int64_t> Coordinates { 0, 1, 2 };
+    G.shuffle(Coordinates);
+    InputExpr const Defined { Kinds::Sym, Coordinates[0] }, A { Kinds::Sym, Coordinates[1] }, B { Kinds::Sym, Coordinates[2] };
+    InputExpr const Product { Kinds::Mul, 0, { 1, G.chance(80) ? 1 : 2 }, { A, B } };
+    InputExpr       Definition { Kinds::Add, G.chance(60) ? 0 : G.draw(-2, 2), { G.chance(80) ? 1 : -1 }, { Product } };
+    if (G.chance(25))
+    {
+        Definition.Weights.push_back(G.draw(-2, 2));
+        Definition.Operands.push_back(G.chance(50) ? A : B);
+    }
+    Case.Facts.push_back(relation(Comparisons::Equal, build(Defined, nullptr), build(Definition, nullptr)));
+    Case.Texts.push_back(text(Defined) + " == " + text(Definition));
+    std::erase_if(
+        Case.SatisfyingPoints,
+        [&](Point const& At)
+        {
+            auto const V = evaluate(Definition, At);
+            return !V.isDefined() || V.Number != evaluate(Defined, At).Number;
+        }
+    );
+
+    static constexpr Kinds Divisions[] = { Kinds::FloorDiv, Kinds::CeilDiv, Kinds::TruncDiv, Kinds::Mod, Kinds::ExactDiv };
+    for (int i = 0; i < 8; ++i)
+    {
+        InputExpr Dividend { Kinds::Add, G.chance(60) ? 0 : G.draw(-3, 3), { G.chance(80) ? 1 : G.draw(-2, 2) }, { Defined } };
+        if (G.chance(30))
+        {
+            Dividend.Weights.push_back(G.draw(-2, 2));
+            Dividend.Operands.push_back(G.expression(1));
+        }
+        auto const Divisor = G.chance(70) ? (G.chance(50) ? A : B) : G.expression(1);
+        auto const Other   = G.expression(1);
+        auto const Pick    = G.draw(0, 9);
+        auto const E       = Pick < 7   ? InputExpr { Divisions[G.draw(0, 4)], 0, {}, { Dividend, Divisor } }
+                             : Pick < 8 ? InputExpr { Divisions[G.draw(0, 4)], 0, {}, { Other, Dividend } }
+                                        : InputExpr { Kinds::Mul, 0, { 1, 1 }, { Dividend, Other } };
+        auto const Built   = tryBuild(E);
+        if (!Built)
+            continue;
+        for (auto const Kind : { Question::Kinds::Range, Question::Kinds::Sign, Question::Kinds::Simplify, Question::Kinds::Canonical })
+            Questions.push_back(Question { Kind, E, E, Comparisons::Equal, *Built, false });
+        auto const Compared =
+            G.chance(60) ? (G.chance(50) ? A : B) : (G.chance(50) ? InputExpr { Kinds::Const, G.draw(-3, 3) } : G.expression(1));
+        auto const Right = tryBuild(Compared);
+        if (!Right)
+            continue;
+        auto const C   = comparison(G);
+        auto const Rel = relation(C, *Built, *Right);
+        if (auto const* Normal = std::get_if<Relation>(&Rel); Normal && Normal->Value)
+            Questions.push_back(Question { Question::Kinds::Prove, E, Compared, C, *Built, Rel });
+    }
+    return Result;
+}
+
+}    // namespace
+
+TEST_CASE(
+    "Reasoner answers under an equality that defines a symbol by a product hold at every satisfying point", "[core][reasoner][property]"
+)
+{
+    Generator   G(11);
+    std::size_t Decided = 0, Points = 0, Compared = 0;
+    for (int Index = 0; Index < 150; ++Index)
+    {
+        auto const [Case, Questions] = definitionCase(G);
+        Points += Case.SatisfyingPoints.size();
+        Reasoner const R(ctx(), Case.Facts);
+        for (auto const& Q : Questions)
+            Decided += checkAnswer(Case, R, Q) ? 1 : 0;
+        // Compare the reused reasoner with a fresh one and one with the facts in a different order.
+        auto Permuted = Case.Facts;
+        G.shuffle(Permuted);
+        Reasoner const Other(ctx(), Permuted);
+        for (auto const& Q : Questions)
+        {
+            Reasoner const FreshReasoner(ctx(), Case.Facts);
+            auto const     Reused = answer(R, Q);
+            auto const     Fresh  = answer(FreshReasoner, Q);
+            auto const     Moved  = answer(Other, Q);
+            ++Compared;
+            if (Fresh != Reused || Moved != Reused)
+                FAIL(
+                    text(Case) << "; question " << text(Q.LHS) << ": reused " << Reused << ", fresh " << Fresh << ", facts permuted "
+                               << Moved
+                );
+        }
+    }
+    CHECK(Points >= 1500);
+    CHECK(Decided >= 2000);
+    CHECK(Compared >= 7500);
 }
 
 TEST_CASE("Simplify and canonical are idempotent", "[core][reasoner][property]")

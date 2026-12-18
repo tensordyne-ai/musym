@@ -135,14 +135,20 @@ Queries reuse that prepared state. Preparation performs these steps:
    modulo `d`, called its residue class. Extraction requires a positive literal modulus, an integral remainder in
    `[0, d)`, and a dividend of the form `atom + constant`. Classes for one atom are combined; if they have no common
    value, the conjunction is contradictory.
-5. **Index.** Facts are indexed by the atoms they contain, directly and nested inside operands.
-6. **Propagate.** Atom intervals are narrowed from the linear facts until they stop changing, or for at most
+5. **Define symbols.** Process equalities containing a product in sorted order, stopping at `MaxDefinitions`
+   definitions. Substitute earlier definitions into each equality. If the result is a nonzero literal equated to
+   zero, the conjunction is contradictory. This check applies only to these equalities. If a product remains, choose
+   the first symbol in structural order with coefficient 1 or -1 that occurs in no other term and has no definition.
+   Solve for that symbol (`s == a*b` defines `s` as `a*b`) and substitute its definition into all earlier ones.
+   If rebuilding a subexpression fails, it keeps its original form and may still contain a defined symbol.
+6. **Index.** Facts are indexed by the atoms they contain, directly and nested inside operands.
+7. **Propagate.** Atom intervals are narrowed from the linear facts until they stop changing, or for at most
    `MaxPropagationRounds` rounds. Each round visits the sorted facts, followed by facts derived during
    propagation in the order they were added.
-7. **Restate.** For facts and disequalities containing a remainder, floor quotient or product, substitute fixed symbol
+8. **Restate.** For facts and disequalities containing a remainder, floor quotient or product, substitute fixed symbol
    values and rewrite remainders as `simplify` does. Append rewritten facts in the order of their source facts, merge
-   rewritten disequalities into the sorted disequalities, and repeat step 6 so they can bound atoms in simplified
-   queries. Repeat this step while step 6 fixes a further symbol; each repetition appends only rewritten facts that no
+   rewritten disequalities into the sorted disequalities, and repeat step 7 so they can bound atoms in simplified
+   queries. Repeat this step while step 7 fixes a further symbol; each repetition appends only rewritten facts that no
    earlier one appended.
 
 Renaming symbols can change structural order and therefore the bounds reached within `MaxPropagationRounds` rounds.
@@ -178,7 +184,9 @@ Projection and case splits reuse interval evaluation and one-step bounds:
 
 - **`evaluate`** bounds an expression bottom-up from atom intervals, structural bounds and congruences.
 - **`combined`** adds the multiple of one fact, or of one rounding atom's definition, that cancels a shared atom.
-  It is cached per node.
+  If the expression contains both a defined symbol and a product, quotient or remainder, `combined` also bounds
+  the expression after substituting definitions (its *definition form*) and intersects the two intervals.
+  Under `s == a*b`, the definition form of `floordiv(s, a) - b` is 0. `combined` caches the result per node.
 - **`projected`** collects the facts, definitions and intervals connected to the query and uses Fourier–Motzkin
   elimination to bound the queried value after eliminating the other variables. It first writes each term
   `c·mod(e, d)` of the value with a positive literal `d` as `c·e - c·d·floor(e/d)`, so that a multiple of `d` shows
@@ -424,7 +432,7 @@ implies `mod(n - m, 128) >= 1`. With `n - m` in [0, 127], this also implies `n -
 and `range` at `Medium` still does. Code generation needs integer results from `canonical`, whose final search no longer
 splits.
 
-Preparation now adds rewritten facts (step 7). The following alternatives were measured on the compiler, end-to-end
+Preparation now adds rewritten facts (step 8). The following alternatives were measured on the compiler, end-to-end
 test, and model corpora. Times are relative to the version without these alternatives:
 
 | alternative | one reasoner per fact list | fresh reasoner per question | query scope |
@@ -441,6 +449,43 @@ when bounding a floor quotient needs a sum of fact bounds: in `min(a, a + b*floo
 literals `a` and `b`, the quotient needs `i + n - m >= 0` from `0 <= i` and `0 <= n - m`, and `Low` interval
 evaluation does not combine those bounds. The first timing column applies to callers that ask several questions per
 prepared reasoner.
+
+### Using product equalities to bound expressions
+
+Linear facts relate `s` and `a*b` in `s == a*b` only as terms of a sum. In `floordiv(s, a)`, the whole quotient is
+a single atom. The same applies to a remainder or another product containing `s`. At both effort levels,
+`floordiv(s, a) == b` therefore remained undecided with or without a fact about the sign of `a`. Substituting
+`a*b` for `s` lets the expression constructor decide the equality. One benchmark corpus contains 193 such queries.
+
+Preparation records the definition (step 5). `combined` bounds both the original expression and its definition
+form, so `floordiv(s, a)` keeps its canonical form. This decides all 193 queries at each effort level and 10
+(`Low`) or 18 (`Medium`) in a second corpus. One example is `max((x*c0 + y)*c1, x*c2 + z) == max(y*c1, z) + x*c2`
+under `c0*c1 == c2`. No other answer changes across the eleven corpora.
+
+With retained caches, reasoning on the first corpus is 1.6% faster at `Medium` and 1.2% slower at `Low`.
+On the second, it is 1.6% slower at `Medium` and 3.9% slower at `Low`. An undecided query involving a defined
+symbol can require bounds on both forms. The other corpora stay within 1%.
+
+The new bounds can fold a subexpression to a literal and lose information. For example, once `mod(s, a)` folds
+to 0, the outer expression no longer implies `a != 0`. Under `s == c*d`, `c <= 0` and `d == 2*c`, the relation
+`floordiv(mod(s, d), ceildiv(-1, d)) == d` is undecided with the definition and `False` without it.
+Constructing `mod(c*d, d)` loses the same information. No answer weakens on the eleven corpora.
+
+Three alternatives were compared:
+
+- **Rewrite a quotient in `simplify`** when its definition form contains no division. This decides the same 193 proofs
+  and gives `floordiv(s, a)` the canonical form `b`. It decides 2 instead of 18 proofs of the second corpus, because a
+  product such as `c*s` keeps its form. It can also weaken an answer: `range` and `sign` bound only the simplified
+  expression, which loses the interval that the operands, or a fact, give the atom `floordiv(s, a)`.
+- **Derive `floordiv(s, a) == b` as a fact** for each factor of the product. A fact holds only where it is defined,
+  so this fact requires `a != 0`, and 66 of the 193 fact lists do not bound `a` away from 0. The reasoner would also
+  derive these facts even when no query contains a quotient.
+- **Take every equality with a unit coefficient as a definition**, with or without a product. A prototype decided 4
+  (`Low`) and 12 (`Medium`) more proofs in the second corpus and 5 of the fuzz corpus at `Low`. An example is
+  `a*c == b*c + c` under `a == b + 1`. Equalities without a product are frequent: a quarter of the queries of the
+  end-to-end test corpus have an equality fact that is not a remainder constraint, and none has one with a product.
+  The prototype made `Low` reasoning 1% to 2% slower on the fuzz and end-to-end test corpora, so these equalities
+  stay with the linear facts.
 
 ### Contradictory facts decide nothing
 

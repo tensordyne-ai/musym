@@ -52,6 +52,15 @@ enum class Efforts : std::uint8_t
 /// `c <= floordiv(i + len, 128)` then also bounds `floordiv(i + 1, 128)`. Under `x == 1`, the fact `x*y >= 11`
 /// then also bounds `y`. Symbols that the rewritten facts fix are substituted in turn.
 ///
+/// An equality such as `s == a*b` defines `s` as `a*b`. Replacing each defined symbol in an expression with its
+/// definition gives the *definition form*. Both forms have the same value wherever the facts hold and the expression
+/// is defined.
+///
+/// Preparation considers product equalities in structural order until 16 definitions have been recorded.
+/// After substitution, a nonzero literal equated to zero signals a contradiction. If a product remains, preparation
+/// chooses the first undefined symbol in structural order with coefficient 1 or -1 that occurs in no other term.
+/// Definitions can chain. For example, `a == b*c` and `b == d*e` define `a` as `c*d*e`.
+///
 /// A query uses these steps:
 /// 1. \c simplify rewrites its expression under the facts.
 /// 2. Interval evaluation bounds the expression using atom intervals, bounds on linear forms, common factors of a
@@ -65,6 +74,11 @@ enum class Efforts : std::uint8_t
 ///    fact connected to the query can weaken a \c Medium answer. Projection does not add a defining constraint for a
 ///    remainder by a symbolic divisor: it bounds `mod(y, n)` using its interval, without relating it to `n - 1`.
 ///    Case splits follow for \c prove and \c range.
+///
+/// If an expression contains both a defined symbol and a product, quotient or remainder, steps 2 and 3 bound
+/// both forms and intersect their intervals. Linear facts relate a symbol to its definition only as terms of a
+/// sum. For example, `s == a*b` alone gives no linear relation between the atom `floordiv(s, a)` and `b`, but
+/// the definition form of `floordiv(s, a) - b` is 0. Step 4 projects the original expression.
 ///
 /// Atoms are matched as nodes, and `exactdiv(e, d)` and `exactdiv(-e, d)` are unrelated atoms. Under the fact
 /// `exactdiv(y, 2) == 1`, `exactdiv(y, 2)` has the range `[-inf, 1]` and `exactdiv(y, 2) == 1` is undecided.
@@ -170,6 +184,13 @@ private:
     /// \brief Adds facts containing a remainder, floor quotient or product with known subexpressions substituted, until
     ///        propagating them fixes no further symbol.
     void restateFacts();
+    /// \brief Records the symbol definition, if any, from `Equality == 0`. Marks the facts contradictory if
+    ///        \p Equality contains a product, the definition limit has not been reached and the definition form
+    ///        is a nonzero literal.
+    void defineSymbol(Expr Equality);
+    /// \brief Substitutes definitions into \p Value. Returns \p Value unchanged if it contains no defined symbol
+    ///        or no product, quotient or remainder.
+    Expr definitionForm(Expr Value) const;
 
     /// `Constant + Σ coefficient·atom <= 0`.
     struct LinearFact
@@ -243,6 +264,12 @@ private:
     template<typename MatchFn>
     std::optional<Expr> firstConnectedAtom(Expr Value, MatchFn const& isMatch) const;
 
+    struct Definition
+    {
+        Expr Symbol;
+        Expr Value;
+    };
+
     Context&                                  mContext;
     std::vector<RelationResult>               mFacts;    // original facts used to construct case reasoners
     bool                                      mContradictory    = false;
@@ -253,6 +280,7 @@ private:
     std::vector<LinearFact>                   mLinear;
     detail::NodeMap<Interval>                 mAtoms;
     detail::NodeMap<Congruence>               mCongruences;
+    std::vector<Definition>                   mDefinitions;              // in the order the equalities define the symbols
     detail::NodeMap<Interval>                 mLinearForms;              // primitive sums with constant 0
     detail::NodeMap<std::vector<std::size_t>> mFactsByAtom;              // indices into mLinear
     detail::NodeMap<std::vector<std::size_t>> mFactsByContainedAtom;     // fact indices, including atoms nested in operands

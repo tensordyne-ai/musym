@@ -16,6 +16,8 @@
 #include <unordered_set>
 #include <utility>
 
+#include "musym/core/Fold.hpp"
+
 #include "Internal.hpp"
 
 namespace musym::core
@@ -58,6 +60,9 @@ constexpr std::int64_t MaxEnumeratedValues = 8;
 constexpr int MaxPruningDepth = 2;
 /// Nested rounding, min, and max operations that propagate congruences.
 constexpr int MaxCongruenceDepth = 4;
+/// Maximum number of symbols defined by equalities. Substituting each new definition into all earlier ones
+/// takes a quadratic number of substitutions.
+constexpr std::size_t MaxDefinitions = 16;
 /// Maximum nodes checked for duplicates by a linear scan before constructing a hash-set membership index.
 /// Measurements show the scan is as fast as the set or faster up to about 256 entries; beyond that, the set is faster.
 constexpr std::size_t MaxLinearDuplicateScan = 256;
@@ -400,6 +405,34 @@ Expr replaced(Expr const Value, Expr const From, Expr const To)
     );
 }
 
+/// \brief Whether \p Value contains a symbol accepted by \p isNamed. Builds no expressions and visits each
+///        compound node at most once.
+template<typename MatchFn>
+bool namesSymbol(Expr const Value, MatchFn const& isNamed)
+{
+    // Recursion visits a node once per path to it. At this depth or less, only leaves can be shared.
+    if (Value->depth() <= MaxDepthWithoutSharedCompoundNodes)
+    {
+        auto const names = [&](this auto const& Self, Expr const E) -> bool
+        {
+            if (E->kind() == Kinds::Sym)
+                return isNamed(E);
+            return std::ranges::any_of(E->terms(), [&](Term const& T) { return Self(T.Operand); }) || std::ranges::any_of(E->args(), Self);
+        };
+        return names(Value);
+    }
+    // Returning std::nullopt stops the traversal at the first matching symbol.
+    return !foldPostOrder<std::monostate>(
+                Value,
+                [&](Expr const E, std::span<std::monostate const>) -> std::optional<std::monostate>
+                {
+                    if (E->kind() == Kinds::Sym && isNamed(E))
+                        return std::nullopt;
+                    return std::monostate {};
+                }
+    ).has_value();
+}
+
 /// \brief Linear constraints `Σ a·x + k <= 0` over integers, and the bounds Fourier–Motzkin elimination leaves on one
 ///        variable.
 /// \details Each elimination step combines every constraint with a positive coefficient for the variable with every one
@@ -665,6 +698,7 @@ void Reasoner::prepare(std::span<RelationResult const> const Facts)
                         L.Terms[j].Operand, Congruence { Modulus, floorRemainder(-C * floorRemainder(L.Constant, Modulus), Modulus) }
                     );
             }
+            defineSymbol(R.Value);
             break;
         }
         case Relations::NotEqual: mNotEqual.push_back(R.Value); break;
@@ -694,6 +728,71 @@ void Reasoner::prepare(std::span<RelationResult const> const Facts)
     indexFacts(0);
     propagate();
     restateFacts();
+}
+
+/// \details For `c·s + Rest == 0` with `c = ±1`, define `s` as `-c·Rest` if `Rest` contains a product and no `s`.
+/// Choose the first eligible symbol in structural order. Each symbol can be defined only once.
+/// Substitute existing definitions into the equality, then substitute the new definition into all earlier ones.
+/// When all substitutions succeed, one pass suffices to expand chains such as `a == b*c`, `b == d*e`.
+/// If rebuilding a subexpression fails, it can still contain a defined symbol.
+/// In a cycle (`a == b*c`, `b == a*d`), the second equality becomes `b == b*c*d`.
+/// Since `b` occurs on both sides, this equality defines nothing.
+void Reasoner::defineSymbol(Expr const Equality)
+{
+    // Most equalities contain no product. Skip them before constructing the definition form.
+    if (!Equality->hasKindWithin(Kinds::Mul) || mDefinitions.size() == MaxDefinitions)
+        return;
+    auto const Form = definitionForm(Equality);
+    // The equality requires Form to be zero, so a nonzero literal contradicts it.
+    if (auto const Literal = literal(Form))
+        mContradictory = mContradictory || *Literal != 0;
+    if (!Form->hasKindWithin(Kinds::Mul))
+        return;
+    Term       Single {};
+    auto const Terms = linearTermsOf(Form, Single);
+    for (auto const& [C, Symbol] : Terms)
+    {
+        if ((C != 1 && C != -1) || Symbol->kind() != Kinds::Sym)
+            continue;
+        // -C·(Form - C·Symbol); the symmetric range makes the negations exact.
+        std::vector<Term> Rest;
+        for (auto const& T : Terms)
+            if (T.Operand != Symbol)
+                Rest.push_back(Term { -C * T.Coefficient, T.Operand });
+        auto const Value = add(mContext, Rest, -C * linearConstantOf(Form));
+        // Skip definitions we cannot construct.
+        if (!Value || namesSymbol(Value, [&](Expr const E) { return E == Symbol; })
+            || std::ranges::find(mDefinitions, Symbol, &Definition::Symbol) != mDefinitions.end())
+            continue;
+        for (auto& Earlier : mDefinitions)
+            Earlier.Value = replaced(Earlier.Value, Symbol, Value);
+        mDefinitions.emplace_back(Symbol, Value);
+        return;
+    }
+}
+
+/// \details Linear facts already relate a symbol to its definition when the symbol is a term of a sum.
+/// Only substitute in expressions containing a product, quotient or remainder, where the symbol can occur
+/// inside an atom. If rebuilding a subexpression fails, it retains its defined symbols.
+Expr Reasoner::definitionForm(Expr const Value) const
+{
+    constexpr std::array ProductAndDivisionKinds {
+        Kinds::Mul, Kinds::FloorDiv, Kinds::CeilDiv, Kinds::Mod, Kinds::TruncDiv, Kinds::ExactDiv
+    };
+    auto const definitionOf = [&](Expr const Symbol)
+    {
+        auto const It = std::ranges::find(mDefinitions, Symbol, &Definition::Symbol);
+        return It != mDefinitions.end() ? It->Value : Symbol;
+    };
+    // Most expressions contain no defined symbol. Check before rebuilding.
+    if (mDefinitions.empty() || std::ranges::none_of(ProductAndDivisionKinds, [&](Kinds const K) { return Value->hasKindWithin(K); })
+        || !namesSymbol(Value, [&](Expr const E) { return definitionOf(E) != E; }))
+        return Value;
+    return rewrittenOnce(
+        Value,
+        { Kinds::Sym },
+        [&](Expr const E, auto const& Operand) { return E->kind() == Kinds::Sym ? definitionOf(E) : withOperands(E, Operand); }
+    );
 }
 
 /// \details Queries are simplified before their atoms are bounded. A fact containing `mod(n - m, 128)` with
@@ -1248,7 +1347,22 @@ Interval Reasoner::combined(Expr const Given) const
 {
     if (!Given)    // a failed construction
         return Interval {};
-    return memoized(mCombined, Given.get(), [&] { return combinedUncached(Given); });
+    return memoized(
+        mCombined,
+        Given.get(),
+        [&]
+        {
+            if (mDefinitions.empty())    // most fact lists define no symbol
+                return combinedUncached(Given);
+            // The definition form has the value of Given wherever the facts hold and Given is defined. A literal
+            // needs no other bound.
+            auto const Form = definitionForm(Given);
+            if (auto const Literal = literal(Form))
+                return Interval { Literal, Literal };
+            auto const Bounds = combinedUncached(Given);
+            return Form == Given || Bounds.singleValue() ? Bounds : Bounds.meet(combinedUncached(Form));
+        }
+    );
 }
 
 Interval Reasoner::combinedUncached(Expr const Given) const

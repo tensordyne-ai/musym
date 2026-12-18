@@ -543,6 +543,37 @@ TEST_CASE("A tautological ceiling-clamped bound is provable", "[musym][prove]")
     CHECK(prove(Bound, noFacts()).isTrue());
 }
 
+TEST_CASE("An equality fact with a product decides quotients of the symbol it defines at every effort", "[musym][prove]")
+{
+    // s elements in a rows of b. The second fact list says nothing about the sign of a.
+    auto const Rows   = makeQueryFacts({ predicate("s == a*b"), predicate("2 <= a"), predicate("mod(b, 32) == 0"), predicate("b <= 128") });
+    auto const NoSign = makeQueryFacts({ predicate("s == a*b") });
+    for (auto const Effort : { Efforts::Low, Efforts::Medium, Efforts::High })
+    {
+        INFO("effort " << static_cast<int>(Effort));
+        ReasoningPolicy const Policy { .Effort = Effort };
+        for (auto const& Facts : { Rows, NoSign })
+        {
+            CHECK(prove(predicate("floordiv(s, a) == b"), Facts, Policy).isTrue());
+            CHECK(prove(predicate("ceildiv(s, a) == b"), Facts, Policy).isTrue());
+            CHECK(prove(predicate("mod(s, a) == 0"), Facts, Policy).isTrue());
+            CHECK(prove(predicate("c*s == a*b*c"), Facts, Policy).isTrue());
+            CHECK(prove(predicate("floordiv(s, a) != b"), Facts, Policy).isFalse());
+            CHECK(signOf(integer("floordiv(s, a) - b"), Facts, Policy) == Signs::Zero);
+            auto const Remainder = rangeOf(integer("mod(s, a)"), Facts, Policy);
+            CHECK(Remainder.Lower == 0);
+            CHECK(Remainder.Upper == 0);
+            CHECK(structurallyEqual(canonicalize(integer("floordiv(s, a) - b"), Facts, Policy), SymInt { 0 }));
+            // A quotient with more than one value keeps its form.
+            CHECK(structurallyEqual(canonicalize(integer("floordiv(s, a)"), Facts, Policy), integer("floordiv(s, a)")));
+            CHECK(prove(predicate("floordiv(s, c) == b"), Facts, Policy).isIndeterminate());
+        }
+        // floordiv(s + 1, a) is b + floordiv(1, a), and the last quotient is 0 only for a divisor above 1.
+        CHECK(prove(predicate("floordiv(s + 1, a) == b"), Rows, Policy).isTrue());
+        CHECK(prove(predicate("floordiv(s + 1, a) == b"), NoSign, Policy).isIndeterminate());
+    }
+}
+
 TEST_CASE("divides settles whole multiples, symbolically too", "[musym][prove]")
 {
     SECTION("concrete values, both directions")

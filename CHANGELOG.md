@@ -3,6 +3,16 @@
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before 1.0, a minor version may break the API.
 
+## [0.3.0] - Unreleased
+
+### Changed
+
+- The reasoner now uses equalities such as `s == a*b` to bound quotients, remainders and products containing `s`.
+  At every effort level, it proves `floordiv(s, a) == b` and `mod(s, a) == 0` wherever they are defined.
+  `floordiv(s, a) - b` has the range [0, 0] and the canonical form 0.
+- The shared library's SONAME is `libmusym.so.0.3`, and the CMake package rejects `find_package(musym 0.2)`.
+  Request version 0.3, then recompile and relink C++ consumers.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
