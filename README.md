@@ -334,7 +334,7 @@ another thread with `captureCurrentReasoningContext`.
 ### Source layout
 
 Public C++ headers live in `lib/include/musym` and `core/include/musym/core`. Private headers live in `lib` and
-`core`. Python bindings live in `python`.
+`core`. Python bindings live in `python`, and the [benchmark](bench/README.md) in `bench`.
 
 ## Building and testing
 
@@ -391,6 +391,12 @@ MUSYM_FUZZ_SEED=$RANDOM MUSYM_FUZZ_CASES=10000 MUSYM_FUZZ_THREAD_CASES=200 \
 
 On failure, the fuzz runner prints the environment variables needed to reproduce the failing case directly with
 `build/asan/test/lib/musym-test`.
+
+### Benchmark
+
+[`bench`](bench/README.md) compares musym's answers and query times with Halide, PyTorch, TVM and Z3 on queries ported
+from XLA, JAX, TVM, Halide and tinygrad, and on generated ones. It builds these corpora from the upstream projects and
+checks the claims of every engine with Z3.
 
 ### Python bindings
 
@@ -499,4 +505,5 @@ musym is licensed under the [Apache License 2.0](LICENSE).
 
 Its dependencies carry their own licences: `fmt` and `ISL` (when built with IMath) use the MIT licence, and
 `Catch2` (used only by the test suite) uses the Boost Software License 1.0. Linking against an ISL build
-configured with GMP also introduces GMP's LGPL terms.
+configured with GMP also introduces GMP's LGPL terms. [bench/corpora/THIRD_PARTY.md](bench/corpora/THIRD_PARTY.md) lists
+the projects whose tests and rewrite rules the benchmark translates, and their licences.

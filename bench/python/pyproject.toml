@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Copyright (c) 2026 Tensordyne, Inc.
+
+[project]
+name = "musym-bench"
+dynamic = ["version"]
+description = "Python tools of musym-bench."
+requires-python = ">=3.12"
+dependencies = [
+    # Pin z3 exactly because its version affects verdicts and the time corresponding to its resource limit.
+    "z3-solver==5.4.1.0",
+]
+
+[project.optional-dependencies]
+# `torch_answers` answers with PyTorch's ShapeEnv.
+torch = ["sympy==1.14.0", "torch>=2.14.0,<2.14.1"]
+tvm = ["apache-tvm==0.27.0.post1"]
+
+[dependency-groups]
+ci = []
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+# An archive without Git metadata, such as a GitHub ZIP, has no version to read.
+fallback-version = "0"
+
+[tool.hatch.version.raw-options]
+# The path from this package to the Git root varies between checkouts.
+search_parent_directories = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["musym_bench"]

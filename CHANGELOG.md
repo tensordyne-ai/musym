@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [0.3.0] - Unreleased
 
+### Added
+
+- The benchmark in [`bench`](bench/README.md). It compares answers and query times with Halide, PyTorch, TVM and z3 on
+  corpora that it builds from other projects' tests and rewrite rules, and checks the claims with z3.
+
 ### Changed
 
 - The reasoner now uses equalities such as `s == a*b` to bound quotients, remainders and products containing `s`.
