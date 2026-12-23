@@ -9,7 +9,23 @@ We ask musym the same questions at [Low, Medium and High effort](../README.md#re
 We also ask Halide’s simplifier, PyTorch’s `ShapeEnv`, TVM’s arithmetic analyser and Z3. We run TVM
 twice, once with its defaults and once with all four extensions and Z3. That gives us eight engines.
 
-[Strength and cost](#strength-and-cost) · [Try musym on one corpus](#running)
+[Detailed results](RESULTS.md) · [Reproduce the comparison](RESULTS.md#reproducing-the-results) ·
+[Try musym on one corpus](#running)
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="figures/pareto-narrow-dark.svg">
+    <source media="(max-width: 600px)" srcset="figures/pareto-narrow-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="figures/pareto-dark.svg">
+    <img alt="Across five projects, musym Low, Medium, High and Z3 form the frontier in order of increasing strength and time. Halide, TVM, PyTorch and TVM with Z3 lie below it." src="figures/pareto-light.svg">
+  </picture>
+</p>
+
+<p align="center">
+  <i>How often each engine matches the best known answer, against its total time relative to musym High.
+  Up is stronger, left is faster. The solid dot shows call time and the hollow one full time.
+  Z3 uses the same time for both. Its dots differ because musym High’s two times differ.</i>
+</p>
 
 ## Where the questions come from
 
@@ -39,7 +55,7 @@ miss the other. The [corpus reference](CORPORA.md) gives the revisions, translat
 These ports came later in musym’s development. They exposed gaps in our reasoning and we’ve closed
 some of them. Our own workloads continued to constrain what we could afford, both in time and in
 answers we might lose. We also use two generated corpora to guide development. We left them out of
-the comparison because we designed those questions ourselves.
+the figure because we designed those questions ourselves.
 
 ## Strength and cost
 
@@ -125,8 +141,8 @@ second encoding.
 
 The best known bound may still be loose. Add an engine that finds tighter bounds and everyone
 else’s strength can fall without a single answer changing. And we know these workloads well.
-The frontier for an individual corpus can differ from the combined frontier. If you spend much
-of your time on shape constraints, for instance, look at the JAX corpus separately.
+The [individual results](RESULTS.md#each-corpus) are worth a look before drawing conclusions from
+the combined figure. Halide, for example, is on the frontier for some corpora.
 
 The [adapters](ADAPTERS.md) matter too. musym normalises expressions as it builds them, before
 the call timer starts. A compiler may already have the expressions, may share facts differently
@@ -149,7 +165,8 @@ python -m musym_bench run build/bench/musym-bench build/results --corpora xla-te
 
 The Python package installs Z3 for the referee. This example needs no Halide, PyTorch or TVM.
 It prints a Markdown report of differences and timings and writes answers and `summary.json` in
-`build/results`. See [Pareto comparison](TOOLS.md#pareto-comparison) for scoring all eight engines.
+`build/results`. For the validated scores and the figure’s timing ratios, follow the
+[full reproduction instructions](RESULTS.md#reproducing-the-results).
 
 ## Further experiments and documentation
 
@@ -158,7 +175,7 @@ It prints a Markdown report of differences and timings and writes answers and `s
 - [Tools](TOOLS.md) covers the commands, [interactive report](TOOLS.md#interactive-report),
   determinism checks, recordings and file formats.
 
-Neither of these independent experiments contributes to the comparison.
+Two independent experiments ask different questions. Neither contributes to the figure.
 
 - [SMT-COMP](smtlib/README.md) asks which integer satisfiability problems musym can decide.
 - [SymEngine](symengine/README.md) asks how long it takes to construct and expand symbolic expressions.

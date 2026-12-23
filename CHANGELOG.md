@@ -7,8 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
-- The benchmark in [`bench`](bench/README.md). It compares answers and query times with Halide, PyTorch, TVM and z3 on
-  corpora that it builds from other projects' tests and rewrite rules, and checks the claims with z3.
+- A [benchmark](bench/README.md) comparing musym with Halide, PyTorch, TVM and Z3 on queries derived from other
+  projects’ tests and rewrite rules. [Results and reproduction instructions](bench/RESULTS.md).
 
 ### Changed
 

@@ -2,7 +2,7 @@
 
 Use [musym-bench](#musym-bench) to answer one file or check determinism. The Python package
 [musym_bench](#musym_bench) builds corpora, runs several engines and compares their answers.
-See [Strength and cost](README.md#strength-and-cost) for the comparison.
+See [Strength and cost](README.md#strength-and-cost) for the published comparison.
 
 [Markdown report](#report) · [Interactive report](#interactive-report) · [Pareto comparison](#pareto-comparison)
 · [Referee](#referee) · [Expected answers](#expected-answers) · [Recording](#recording)
@@ -239,22 +239,13 @@ Each selected corpus needs answers from `musym-low`, `musym-medium`, `musym-high
 and `z3`. All except Z3 need separate full times. It also needs `upstream`, which can establish the best answer but
 receives no score.
 
+The [reproduction commands](RESULTS.md#reproducing-the-results) include the complete Bash loop.
 Run [`referee`](#referee) with each answerer in the `OTHER` position, including `upstream`. Use
 `--every 1 --jsonl FILE` to check every claim. Repeat `--verdicts FILE` for each output file.
-
-After running all nine answerers with `run TOOL /tmp/bench --answerers ...`, check the claims
-and save the comparison in Bash.
+For example, to save the results as well as print them, run this in Bash after the loop.
 
 ```sh
 OUT=/tmp/bench
-for corpus in xla-tests tinygrad-tests tvm-tests halide-tests halide-rules halide-rule-instances jax-tests; do
-    for answerer in musym-low musym-medium musym-high halide torch tvm tvm-z3 z3 upstream; do
-        baseline=musym-high
-        [ $answerer = musym-high ] && baseline=z3
-        python -m musym_bench referee $OUT/$corpus.tsv $OUT/$corpus.{$baseline,$answerer}.normalized --every 1 \
-            --jsonl $OUT/$corpus.$answerer.verdicts.jsonl
-    done
-done
 python -m musym_bench pareto $OUT $(printf -- '--verdicts %s ' $OUT/*.verdicts.jsonl) --json $OUT/pareto.json
 ```
 

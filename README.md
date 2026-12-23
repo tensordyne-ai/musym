@@ -1,16 +1,43 @@
 # musym
 
-musym is a C++23 library for symbolic integer arithmetic, built for the kind of reasoning compilers need about
-tensor dimensions, loop bounds and index expressions.
+musym is a C++23 library for symbolic integer arithmetic, with Python bindings. We designed it for our own compilers
+at Tensordyne.
 
-A compiler may not know the value of `n`, but it may know that `n` is positive or that it is a multiple of 128.
-musym uses such facts to simplify expressions, prove comparisons and find integer bounds.
+Take a loop over `n` elements in tiles of 128. Is the last tile full? You don't need to know `n` to say yes. Knowing
+that it's a positive multiple of 128 will do.
 
-You can choose how much work musym spends on a question, from inexpensive reasoning in its own arithmetic core
-to exact Presburger reasoning with ISL. When musym cannot establish an answer, it says so.
+From facts like these, musym simplifies expressions, proves comparisons and finds integer bounds. Sometimes the
+best it can do is "I don't know". How often that happens depends, among other things, on
+[how hard you let it try](#reasoning-effort).
 
-musym is independent of any particular compiler, IR or framework. You supply the meaning of the symbols and the
-facts you know about them.
+<p align="center">
+  <picture>
+    <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="bench/figures/pareto-narrow-dark.svg">
+    <source media="(max-width: 600px)" srcset="bench/figures/pareto-narrow-light.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="bench/figures/pareto-dark.svg">
+    <img alt="Plot of strength against time. musym Low, Medium and High match the best known answer to 84%, 94% and 97% of the questions. Together with Z3, which is over a thousand times slower than High, they form the Pareto frontier. Halide, TVM, PyTorch and TVM with Z3 lie below it." src="bench/figures/pareto-light.svg">
+  </picture>
+</p>
+
+<p align="center">
+  <i>How often each engine finds the best known answer, against the time it takes. Up is stronger, left is faster.
+  The queries come from XLA, JAX, TVM, Halide and tinygrad, so you don't have to take our word for it.</i>
+</p>
+
+<p align="center">
+  <a href="bench/README.md#strength-and-cost"><b>Methodology</b></a> ·
+  <a href="bench/RESULTS.md"><b>Detailed results</b></a> ·
+  <a href="bench/RESULTS.md#reproducing-the-results"><b>Reproduce it</b></a>
+</p>
+
+A proof at `Low` is worth just as much as a proof at `High`. You may get fewer of them.
+
+musym has no opinion about your compiler, IR or framework. You supply the meaning of the symbols and the facts you
+know about them.
+
+It does, however, take it for granted that compilations end. It keeps expressions and fact sets for the lifetime of
+the process and caches answers without a size limit. If your process is rather longer-lived, see
+[Memory and lifetime](#memory-and-lifetime).
 
 ## Contents
 
@@ -254,6 +281,10 @@ The available effort levels are:
   core leaves undecided (and that sampled satisfying points or rays do not already settle), ISL runs exact
   Presburger reasoning within a per-query operation budget over the symbols of the predicates and the question.
 
+`High` is the default because it pays only for the hard questions. In the
+[benchmark](bench/RESULTS.md#where-high-spends-its-time), one query in twenty accounts for about nine tenths of the time
+that it takes beyond `Medium`.
+
 Even at `High` effort, musym may return an indeterminate answer. A question may fall outside the arithmetic that
 ISL supports, or establishing an answer may require more work than the configured budget permits.
 
@@ -396,7 +427,7 @@ On failure, the fuzz runner prints the environment variables needed to reproduce
 
 [`bench`](bench/README.md) compares musym's answers and query times with Halide, PyTorch, TVM and Z3 on queries ported
 from XLA, JAX, TVM, Halide and tinygrad, and on generated ones. It builds these corpora from the upstream projects and
-checks the claims of every engine with Z3.
+checks the claims of every engine with Z3. [`RESULTS.md`](bench/RESULTS.md) holds the measurements.
 
 ### Python bindings
 
