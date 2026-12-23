@@ -1,7 +1,7 @@
 # Benchmark results
 
 These are the strength and query time of musym, Halide, TVM, PyTorch and Z3 on the seven
-[ported corpora](CORPORA.md#ported-corpora), measured on 23 December 2026, before the 0.3.0 release.
+[ported corpora](CORPORA.md#ported-corpora), measured on 23 December 2026 with musym 0.3.0.
 [Strength and cost](README.md#strength-and-cost) defines the measures and the weights.
 
 ## All corpora combined
