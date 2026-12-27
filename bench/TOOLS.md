@@ -24,7 +24,7 @@ pip install -e bench/python
 python -m musym_bench corpora               # fetches upstream sources and builds the corpora
 cmake -S bench -B build/bench -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/bench                   # builds the tool and unpacks corpora into the build tree
-ctest --test-dir build/bench -j $(nproc)    # add -LE bench-large to skip large corpora
+ctest --test-dir build/bench -j             # add -LE bench-large to skip large corpora
 python -m musym_bench run build/bench/musym-bench /tmp/bench   # prints the report
 python -m musym_bench referee /tmp/bench/tvm-tests.tsv /tmp/bench/tvm-tests.{musym-high,musym-medium}.normalized
 ```

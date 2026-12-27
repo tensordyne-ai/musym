@@ -1,7 +1,7 @@
 # musym
 
-musym is a C++23 library for symbolic integer arithmetic, with Python bindings. We designed it for our own compilers
-at Tensordyne.
+musym is a C++23 library for symbolic integer arithmetic, with [Python bindings](python/README.md). We designed it for
+our own compilers at Tensordyne.
 
 Take a loop over `n` elements in tiles of 128. Is the last tile full? You don't need to know `n` to say yes. Knowing
 that it's a positive multiple of 128 will do.
@@ -61,8 +61,6 @@ immutable `QueryFacts` snapshot directly if you do not need a scope tree.
 ```cpp
 #include <iostream>
 
-#include <musym/Canonicalize.hpp>
-#include <musym/Prove.hpp>
 #include <musym/QueryFacts.hpp>
 #include <musym/RangeAnalysis.hpp>
 #include <musym/SymEnv.hpp>
@@ -378,8 +376,11 @@ Run these commands from the musym source directory:
 ```sh
 cmake --preset release
 cmake --build --preset release
-ctest --preset release -j $(nproc)
+ctest --preset release -j
 ```
+
+On CMake older than 3.29, pass a job count to `-j` (for example, `-j $(nproc)` on Linux or `-j $(sysctl -n hw.ncpu)`
+on macOS).
 
 The `debug`, `release` and `asan` presets use Ninja, build in `build/<preset>` and treat compiler warnings as
 errors. A plain configure such as `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release` uses CMake's default
@@ -404,8 +405,8 @@ Each non-fuzz library test runs once with `high` and once with `medium` as the p
 Use `-L` to filter by effort label or `-R` to match test names:
 
 ```sh
-ctest --preset release -j $(nproc) -L medium
-ctest --preset release -j $(nproc) -R "high: .*Canonicalization"
+ctest --preset release -j -L medium
+ctest --preset release -j -R "high: .*Canonicalization"
 ```
 
 Fuzz tests are registered under `high` and check all efforts internally. Filter them by Catch2 tag labels
@@ -417,7 +418,7 @@ To stress-test a change with a fresh seed under AddressSanitizer and UndefinedBe
 cmake --preset asan
 cmake --build --preset asan
 MUSYM_FUZZ_SEED=$RANDOM MUSYM_FUZZ_CASES=10000 MUSYM_FUZZ_THREAD_CASES=200 \
-  ctest --preset asan -j $(nproc) -L fuzz
+  ctest --preset asan -j -L fuzz
 ```
 
 On failure, the fuzz runner prints the environment variables needed to reproduce the failing case directly with
